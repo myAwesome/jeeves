@@ -42,12 +42,15 @@ var (
 			BorderForeground(colCyan).
 			Padding(1, 4).
 			Width(46)
+
+    activeDotStyle   = lipgloss.NewStyle().Foreground(colCyan)
+    inactiveDotStyle = lipgloss.NewStyle().Foreground(colGray)
 )
 
 // panelLeftW is the Width() value to pass to the left panel style.
 // Rendered width of left panel = panelLeftW + 1 (border).
 func panelLeftW(total int) int {
-	w := total * 30 / 100
+	w := total * 25 / 100
 	if w < 10 {
 		return 10
 	}

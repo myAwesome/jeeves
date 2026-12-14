@@ -101,6 +101,9 @@ func newList(items []list.Item, title string, w, h int) list.Model {
 	l.SetShowHelp(false)
 	l.SetShowStatusBar(false)
 	l.SetFilteringEnabled(false)
+    l.Paginator.ActiveDot = activeDotStyle.Render("•")
+    l.Paginator.InactiveDot = inactiveDotStyle.Render("•")
+    l.Styles.PaginationStyle = lipgloss.NewStyle().PaddingLeft(2)
 	return l
 }
 
