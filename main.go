@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	dev := flag.Bool("dev", false, "enable dev mode: print all HTTP requests and responses")
+	debug := flag.Bool("debug", false, "enable debug mode: show requests to the server")
 	flag.Parse()
 
 	cfg, err := config.Load()
@@ -18,6 +18,6 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
 		os.Exit(1)
 	}
-	cfg.Dev = *dev
+	cfg.Debug = *debug
 	repl.Run(cfg)
 }

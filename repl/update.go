@@ -366,13 +366,20 @@ func (m Model) enterSearch() (Model, tea.Cmd) {
 
 // ---- API tea.Cmd wrappers ----
 
+func newClient(cfg *config.Config, token string) *api.Client {
+	if cfg.Debug {
+		return api.NewClient(cfg.BaseURL, token, requests.add)
+	}
+	return api.NewClient(cfg.BaseURL, token, nil)
+}
+
 func clearStatusAfter(d time.Duration) tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return clearStatusMsg{} })
 }
 
 func cmdFetchHistory(cfg *config.Config) tea.Cmd {
 	return func() tea.Msg {
-		months, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).GetHistory()
+		months, err := newClient(cfg, auth.Token()).GetHistory()
 		if err != nil {
 			return errMsg{err}
 		}
@@ -382,7 +389,7 @@ func cmdFetchHistory(cfg *config.Config) tea.Cmd {
 
 func cmdFetchPostsByMonth(cfg *config.Config, ym string) tea.Cmd {
 	return func() tea.Msg {
-		posts, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).GetPostsByMonth(ym)
+		posts, err := newClient(cfg, auth.Token()).GetPostsByMonth(ym)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -392,7 +399,7 @@ func cmdFetchPostsByMonth(cfg *config.Config, ym string) tea.Cmd {
 
 func cmdFetchRecent(cfg *config.Config, n int) tea.Cmd {
 	return func() tea.Msg {
-		posts, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).GetPosts(n)
+		posts, err := newClient(cfg, auth.Token()).GetPosts(n)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -405,7 +412,7 @@ func cmdFetchToday(cfg *config.Config) tea.Cmd {
 		now := time.Now()
 		mo := fmt.Sprintf("%02d", now.Month())
 		day := fmt.Sprintf("%02d", now.Day())
-		posts, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).GetPostsHistory(mo, day)
+		posts, err := newClient(cfg, auth.Token()).GetPostsHistory(mo, day)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -415,7 +422,7 @@ func cmdFetchToday(cfg *config.Config) tea.Cmd {
 
 func cmdSearch(cfg *config.Config, query string) tea.Cmd {
 	return func() tea.Msg {
-		posts, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).SearchPosts(query, 20)
+		posts, err := newClient(cfg, auth.Token()).SearchPosts(query)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -425,7 +432,7 @@ func cmdSearch(cfg *config.Config, query string) tea.Cmd {
 
 func cmdLogin(cfg *config.Config, email, password string) tea.Cmd {
 	return func() tea.Msg {
-		token, err := api.NewClient(cfg.BaseURL, "", cfg.Dev).Login(email, password)
+		token, err := newClient(cfg, "").Login(email, password)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -435,7 +442,7 @@ func cmdLogin(cfg *config.Config, email, password string) tea.Cmd {
 
 func cmdFetchLabels(cfg *config.Config) tea.Cmd {
 	return func() tea.Msg {
-		labels, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).GetLabels()
+		labels, err := newClient(cfg, auth.Token()).GetLabels()
 		if err != nil {
 			return errMsg{err}
 		}
@@ -445,7 +452,7 @@ func cmdFetchLabels(cfg *config.Config) tea.Cmd {
 
 func cmdCreatePost(cfg *config.Config, body string, date time.Time) tea.Cmd {
 	return func() tea.Msg {
-		p, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).CreatePost(body, date)
+		p, err := newClient(cfg, auth.Token()).CreatePost(body, date)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -455,7 +462,7 @@ func cmdCreatePost(cfg *config.Config, body string, date time.Time) tea.Cmd {
 
 func cmdUpdatePost(cfg *config.Config, id int, body string, date time.Time) tea.Cmd {
 	return func() tea.Msg {
-		p, err := api.NewClient(cfg.BaseURL, auth.Token(), cfg.Dev).UpdatePost(id, body, date)
+		p, err := newClient(cfg, auth.Token()).UpdatePost(id, body, date)
 		if err != nil {
 			return errMsg{err}
 		}

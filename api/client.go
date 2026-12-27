@@ -7,15 +7,26 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 )
 
 type Client struct {
 	baseURL    string
 	token      string
-	dev        bool
+	onRequest  func(RequestInfo)
 	httpClient *http.Client
+}
+
+// RequestInfo describes a finished HTTP request. It deliberately leaves out the
+// request body and the auth token, which may hold credentials.
+type RequestInfo struct {
+	Time     time.Time
+	Method   string
+	Path     string
+	Status   int // 0 if no response was received
+	Duration time.Duration
+	Size     int    // response body size in bytes
+	Err      string // transport error, or the response body of a 4xx/5xx
 }
 
 type Comment struct {
@@ -66,11 +77,13 @@ type authResponse struct {
 	AccessToken string `json:"accessToken"`
 }
 
-func NewClient(baseURL, token string, dev bool) *Client {
+// NewClient creates an API client. onRequest, if not nil, is called after every
+// HTTP request, possibly from several goroutines at once.
+func NewClient(baseURL, token string, onRequest func(RequestInfo)) *Client {
 	return &Client{
 		baseURL:    baseURL,
 		token:      token,
-		dev:        dev,
+		onRequest:  onRequest,
 		httpClient: &http.Client{Timeout: 15 * time.Second},
 	}
 }
@@ -97,42 +110,44 @@ func (c *Client) do(method, path string, body interface{}) (*http.Response, erro
 		req.Header.Set("Authorization", c.token)
 	}
 
-	if c.dev {
-		fmt.Printf("\n\033[33m→ %s %s\033[0m\n", method, c.baseURL+path)
-		if rawBody != nil {
-			fmt.Printf("  body: %s\n", truncate(string(rawBody), 500))
-		}
+	if c.onRequest == nil {
+		return c.httpClient.Do(req)
 	}
 
+	info := RequestInfo{Time: time.Now(), Method: method, Path: path}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		info.Duration = time.Since(info.Time)
+		info.Err = err.Error()
+		c.onRequest(info)
 		return nil, err
 	}
 
-	if c.dev {
-		respBody, _ := io.ReadAll(resp.Body)
-		resp.Body = io.NopCloser(bytes.NewReader(respBody))
-
-		color := "\033[32m" // green
-		if resp.StatusCode >= 400 {
-			color = "\033[31m" // red
-		}
-		fmt.Printf("%s← %s\033[0m\n", color, resp.Status)
-		if len(respBody) > 0 {
-			fmt.Printf("  body: %s\n", truncate(string(respBody), 500))
-		}
-		fmt.Println()
+	// Read the whole body so that size and duration cover the full response.
+	respBody, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	info.Duration = time.Since(info.Time)
+	info.Status = resp.StatusCode
+	info.Size = len(respBody)
+	if err != nil {
+		info.Err = err.Error()
+	} else if resp.StatusCode >= 400 {
+		info.Err = truncate(string(respBody), 300)
 	}
-
+	c.onRequest(info)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(respBody))
 	return resp, nil
 }
 
 func truncate(s string, n int) string {
-	s = strings.ReplaceAll(s, "\n", " ")
-	if len(s) <= n {
+	r := []rune(s)
+	if len(r) <= n {
 		return s
 	}
-	return s[:n] + "…"
+	return string(r[:n]) + "…"
 }
 
 func (c *Client) Login(email, password string) (string, error) {
@@ -199,9 +214,29 @@ func (c *Client) CreatePost(body string, date time.Time) (*Post, error) {
 	return &post, nil
 }
 
-func (c *Client) SearchPosts(query string, limit int) ([]Post, error) {
+// searchPageSize is how many posts are requested at a time. The server applies
+// a small default when $limit is omitted, so all matches must be paged through.
+const searchPageSize = 500
+
+// SearchPosts returns every post whose body contains query.
+func (c *Client) SearchPosts(query string) ([]Post, error) {
+	var posts []Post
+	for {
+		page, err := c.searchPage(query, len(posts))
+		if err != nil {
+			return nil, err
+		}
+		posts = append(posts, page.Data...)
+		if len(page.Data) == 0 || len(posts) >= page.Total {
+			return posts, nil
+		}
+	}
+}
+
+func (c *Client) searchPage(query string, skip int) (*postsResponse, error) {
 	q := url.QueryEscape("%" + query + "%")
-	path := fmt.Sprintf("/posts?body[$like]=%s&$limit=%d", q, limit)
+	// Sort by a unique column so pages neither overlap nor miss posts.
+	path := fmt.Sprintf("/posts?body[$like]=%s&$sort[id]=1&$limit=%d&$skip=%d", q, searchPageSize, skip)
 
 	resp, err := c.do("GET", path, nil)
 	if err != nil {
@@ -217,7 +252,7 @@ func (c *Client) SearchPosts(query string, limit int) ([]Post, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&pr); err != nil {
 		return nil, err
 	}
-	return pr.Data, nil
+	return &pr, nil
 }
 
 func (c *Client) GetPostsHistory(month, day string) ([]Post, error) {

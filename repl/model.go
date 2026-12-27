@@ -55,7 +55,8 @@ func (i postItem) FilterValue() string { return i.p.Body }
 
 type Model struct {
 	cfg           *config.Config
-	width, height int
+	width, height int // area available to screens, without the debug panel
+	debugH        int // height of the debug panel, 0 = hidden
 	mode          screen
 	focusLeft     bool // true = left panel focused
 	viewingPost   bool // true = right panel shows postView
@@ -187,6 +188,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		if m.cfg.Debug {
+			m.debugH = debugPanelH(msg.Height)
+			m.height -= m.debugH
+		}
 		return m.recalcSizes(), nil
 
 	case tea.MouseMsg:
@@ -257,7 +262,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case strings.HasPrefix(msg.source, "search:"):
 			m.searchQuery = strings.TrimPrefix(msg.source, "search:")
-			m.leftList = newPostList(msg.posts, "Results", lw, h-2)
+			m.leftList = newPostList(msg.posts, fmt.Sprintf("Found: %d", len(msg.posts)), lw, h-2)
 			m.searching = false
 			if len(msg.posts) > 0 {
 				m.postView.SetContent(renderPost(msg.posts[0], m.searchQuery, m.labels))
@@ -347,6 +352,16 @@ func (m Model) View() string {
 	if m.width == 0 {
 		return "Loading…"
 	}
+	if m.debugH == 0 {
+		return m.viewScreen()
+	}
+	return lipgloss.JoinVertical(lipgloss.Left,
+		lipgloss.PlaceVertical(m.height, lipgloss.Top, m.viewScreen()),
+		viewDebug(requests.last(m.debugH-1), m.width),
+	)
+}
+
+func (m Model) viewScreen() string {
 	switch m.mode {
 	case screenLogin:
 		return m.viewLogin()

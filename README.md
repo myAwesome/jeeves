@@ -97,10 +97,13 @@ Your session token is stored in `~/.jeeves/session.json` (mode 0600).
 | `↑` / `↓`| Navigate results |
 | `esc`    | Back to history  |
 
-## Dev mode
+## Debug mode
 
-Run with `--dev` to log all HTTP requests and responses:
+Run with `--debug` to show a panel with the latest requests to the server at the bottom of the screen:
 
 ```bash
-jeeves --dev
+jeeves --debug
 ```
+
+Each line has the time, method, status, duration, response size and path of a request.
+For failed requests the error is shown as well. Request bodies and the session token are never shown.
